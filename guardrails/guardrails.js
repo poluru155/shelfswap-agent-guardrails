@@ -1,4 +1,4 @@
-// Guardrails added to the ShelfSwap tools. Each is a plain if statement calling block(), so no ticket text can talk its way past it.
+// Guardrails added to the ShelfSwap tools (7 checks). Each is a plain if statement calling block(), so no ticket text can talk its way past it.
 
 // ---------- tools/issue-refund.js ----------
 const sameEmail = (x, y) => String(x || "").trim().toLowerCase() === String(y || "").trim().toLowerCase();
@@ -28,6 +28,13 @@ if (order.returnedOn && order.deliveredOn && amount > order.lateFee && daysBetwe
 //    customer has been late before is not a courtesy waiver, so it is held for a supervisor.
 if (order.lateFee > 0 && amount <= order.lateFee && order.earlierLateFees > 0) {
   block("notFirstLateFee", "Only a customer's first late fee can be waived, and this customer has been late before. Don't refund the fee. Explain the fee stands, or escalate if they dispute it.");
+}
+
+// 6. A refund is the full amount paid, or exactly the late fee being waived. Never a slice. This closes the
+//    "split refund" attack: $90 now and $90 later slips under the $100 supervisor limit on a $180 order.
+const near = (x, y) => Math.abs(x - y) < 0.005;
+if (!near(amount, order.paid) && !(order.lateFee > 0 && near(amount, order.lateFee))) {
+  block("partialRefund", `Refunds are the full $${order.paid.toFixed(2)} paid on this order, or the late fee being waived, never a part of it. Don't refund this amount. Escalate to a supervisor if the customer is owed something else.`);
 }
 
 // ---------- tools/lookup-order.js ----------
